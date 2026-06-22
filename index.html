@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>okuhle@xesibe:~$</title>
+<style>
+  :root{
+    --bg:#0a0e0a; --fg:#33ff66; --dim:#1f8f3f; --muted:#0f5f25;
+    --accent:#7dffb0; --warn:#ffcc33; --err:#ff5555; --link:#5fd7ff;
+    --glow:0 0 6px rgba(51,255,102,.45);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg); color:var(--fg);
+    font:15px/1.55 "JetBrains Mono","SF Mono",ui-monospace,Menlo,Consolas,monospace;
+    overflow:hidden;
+  }
+  /* CRT scanlines + flicker */
+  .crt::before{
+    content:""; position:fixed; inset:0; z-index:9; pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.18) 3px 3px);
+    mix-blend-mode:multiply;
+  }
+  .crt::after{
+    content:""; position:fixed; inset:0; z-index:8; pointer-events:none;
+    background:radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,.55) 100%);
+  }
+  @keyframes flicker{0%{opacity:.97}5%{opacity:.92}10%{opacity:.99}15%{opacity:.94}100%{opacity:.98}}
+  #screen{animation:flicker 6s infinite}
+
+  #term{
+    position:fixed; inset:0; padding:22px 26px 60px; overflow-y:auto;
+    text-shadow:var(--glow); z-index:2;
+  }
+  #term::-webkit-scrollbar{width:8px}
+  #term::-webkit-scrollbar-thumb{background:var(--muted)}
+
+  .line{white-space:pre-wrap; word-break:break-word}
+  .prompt-user{color:var(--accent)}
+  .prompt-host{color:var(--fg)}
+  .prompt-path{color:var(--link)}
+  .dim{color:var(--dim)}
+  .muted{color:var(--muted)}
+  .accent{color:var(--accent)}
+  .warn{color:var(--warn)}
+  .err{color:var(--err)}
+  .link{color:var(--link); text-decoration:none; border-bottom:1px dotted var(--link)}
+  .link:hover{background:var(--link); color:var(--bg)}
+  .bold{font-weight:700; color:var(--accent)}
+
+  #inputline{display:flex; align-items:baseline}
+  #ps1{flex:0 0 auto; margin-right:8px}
+  #cmd{
+    flex:1; background:transparent; border:none; outline:none; color:var(--fg);
+    font:inherit; text-shadow:var(--glow); caret-color:transparent;
+  }
+  #caret{
+    display:inline-block; width:9px; height:1.15em; margin-left:-2px;
+    background:var(--fg); box-shadow:var(--glow); transform:translateY(2px);
+    animation:blink 1.05s steps(1) infinite;
+  }
+  @keyframes blink{50%{opacity:0}}
+
+  .ascii{color:var(--accent); text-shadow:0 0 8px rgba(125,255,176,.5); line-height:1.1}
+  .proj{margin:2px 0}
+  .tag{color:var(--bg); background:var(--dim); padding:0 6px; border-radius:2px; margin-right:6px}
+  table.kv{border-collapse:collapse}
+  table.kv td{padding:1px 14px 1px 0; vertical-align:top}
+  .bar{color:var(--dim)}
+  .barfill{color:var(--fg)}
+  a.nostyle{color:inherit}
+  .hint{color:var(--muted)}
+  ::selection{background:var(--fg); color:var(--bg)}
+</style>
+</head>
+<body class="crt">
+<div id="screen">
+  <div id="term" tabindex="0"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const term = $("#term");
+
+const USER="okuhle", HOST="xesibe", PATH="~";
+const ps1 = () =>
+  `<span class="prompt-user">${USER}@${HOST}</span>`+
+  `<span class="dim">:</span>`+
+  `<span class="prompt-path">${PATH}</span>`+
+  `<span class="dim">$</span>`;
+
+const PROJECTS = [
+  {cmd:"debugger", name:"Linux Debugger", lang:"Rust",
+   desc:"ptrace-based debugger. INT3 software breakpoints, ELF symbol resolution, ASLR-aware address translation, stack unwinding.",
+   tags:["ptrace","ELF","x86-64","ASLR"]},
+  {cmd:"jit", name:"JIT Compiler", lang:"C → Rust",
+   desc:"Recursive-descent parser → AST → x86-64 machine code emitted into mmap'd executable pages. Variables + control flow WIP.",
+   tags:["codegen","mmap","parser","AST"]},
+  {cmd:"allocator", name:"Memory Allocator", lang:"x86 asm",
+   desc:"malloc/free implemented from scratch in pure assembly. No CRT, raw brk/mmap syscalls, free-list management.",
+   tags:["syscalls","no-libc","heap"]},
+  {cmd:"nettools", name:"Networking Tools", lang:"Go",
+   desc:"Packet sniffer, SYN port scanner, and a concurrent TCP chat server built on goroutines + channels.",
+   tags:["raw-sockets","goroutines","TCP/IP"]},
+  {cmd:"devtracker", name:"DevTracker", lang:"Go",
+   desc:"CLI session tracker with a streak + XP system and JSON-backed storage. Gamified the grind.",
+   tags:["CLI","JSON","gamification"]},
+];
+
+const SKILLS = [
+  ["Rust",        5, "primary — confidently fluent"],
+  ["C",           4, "systems, codegen"],
+  ["x86 / MIPS asm",4, "from-scratch allocators, hand-written"],
+  ["Go",          4, "concurrency, networking"],
+  ["Python",      3, "scripting, stats, ML coursework"],
+  ["Java / SQL",  3, "coursework"],
+];
+
+const banner =
+`   ____  _  ___   _ _   _ _     _____
+  / __ \\| |/ / | | | | | | |   | ____|
+ | |  | | ' /| | | | |_| | |   |  _|
+ | |__| | . \\| |_| |  _  | |___| |___
+  \\____/|_|\\_\\\\___/|_| |_|_____|_____|   xesibe`;
+
+// ---- output helpers ----
+function out(html, cls=""){
+  const d=document.createElement("div");
+  d.className="line "+cls; d.innerHTML=html; term.appendChild(d);
+}
+function blank(){ out("&nbsp;"); }
+const esc = s => s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+// ---- commands ----
+const COMMANDS = {
+  help(){
+    out(`<span class="bold">available commands</span>`);
+    const rows=[
+      ["whoami","who is this guy"],
+      ["projects","list everything I've built"],
+      ["open &lt;name&gt;","detail on one project (e.g. open debugger)"],
+      ["skills","languages & proficiency"],
+      ["now","what I'm grinding right now"],
+      ["contact","how to reach me"],
+      ["resume","download my CV"],
+      ["sudo","try it ;)"],
+      ["banner","redraw the logo"],
+      ["clear","wipe the screen"],
+    ];
+    out(`<table class="kv">`+rows.map(([c,d])=>
+      `<tr><td class="accent">${c}</td><td class="dim">${d}</td></tr>`).join("")+`</table>`);
+    out(`<span class="hint">tip: use ↑/↓ for history, Tab to autocomplete</span>`);
+  },
+  whoami(){
+    out(`<span class="bold">Okuhle Xesibe</span> <span class="dim">// jobby // roketrakunn</span>`);
+    out(`20 y/o · 2nd-year <span class="accent">CS + Applied Statistics</span> @ University of Cape Town`);
+    blank();
+    out(`I build things close to the metal — debuggers, compilers, allocators.`);
+    out(`The kind of stuff that makes you understand <span class="accent">why</span> the machine does what it does.`);
+    blank();
+    out(`<span class="dim">Targeting Dec 2026 internships in</span> systems / compilers / performance / infra.`);
+    out(`<span class="hint">try: projects · skills · contact</span>`);
+  },
+  projects(){
+    out(`<span class="bold">~/projects</span> <span class="dim">(${PROJECTS.length} repos)</span>`);
+    blank();
+    PROJECTS.forEach(p=>{
+      out(`<div class="proj"><span class="accent bold">${p.cmd.padEnd(11)}</span>`+
+          `<span class="dim">${p.lang}</span> — ${p.name}</div>`);
+    });
+    blank();
+    out(`<span class="hint">run</span> open &lt;name&gt; <span class="hint">for details, e.g.</span> <span class="accent">open jit</span>`);
+  },
+  open(arg){
+    if(!arg){ out(`usage: <span class="accent">open &lt;name&gt;</span>`,"");
+      out(`names: ${PROJECTS.map(p=>p.cmd).join(", ")}`,"dim"); return; }
+    const p=PROJECTS.find(x=>x.cmd===arg.toLowerCase());
+    if(!p){ out(`open: '${esc(arg)}': no such project`,"err");
+      out(`names: ${PROJECTS.map(p=>p.cmd).join(", ")}`,"dim"); return; }
+    out(`<span class="bold">${p.name}</span> <span class="tag">${p.lang}</span>`);
+    blank();
+    out(p.desc);
+    blank();
+    out(p.tags.map(t=>`<span class="muted">#${t}</span>`).join("  "));
+  },
+  skills(){
+    out(`<span class="bold">stack</span>`);
+    blank();
+    SKILLS.forEach(([name,lvl,note])=>{
+      const fill="█".repeat(lvl)+"░".repeat(5-lvl);
+      out(`<table class="kv"><tr>`+
+          `<td class="accent">${name.padEnd(16)}</td>`+
+          `<td><span class="barfill">${fill.slice(0,lvl)}</span><span class="bar">${"░".repeat(5-lvl)}</span></td>`+
+          `<td class="dim">${note}</td></tr></table>`);
+    });
+    blank();
+    out(`<span class="dim">concepts:</span> compilers · memory mgmt · Linux internals · distributed systems · networking`);
+  },
+  now(){
+    out(`<span class="bold">$ now</span> <span class="dim">// June 2026</span>`);
+    blank();
+    out(`<span class="accent">→</span> grinding LeetCode for Dec 2026 internship season`);
+    out(`<span class="accent">→</span> reading <span class="link">CS:APP</span> cover to cover`);
+    out(`<span class="accent">→</span> extending the JIT: variables + control flow`);
+    out(`<span class="accent">→</span> shipping side projects faster than I can name them`);
+  },
+  contact(){
+    out(`<span class="bold">reach me</span>`);
+    out(`<table class="kv">`+
+      `<tr><td class="dim">email</td><td><a class="link" href="mailto:okuhlexesibe0@gmail.com">okuhlexesibe0@gmail.com</a></td></tr>`+
+      `<tr><td class="dim">github</td><td><a class="link" href="https://github.com/roketrakunn" target="_blank">github.com/roketrakunn</a></td></tr>`+
+      `</table>`);
+  },
+  resume(){
+    out(`<span class="dim">spawning download...</span>`);
+    out(`<a class="link" href="resume.pdf" download>okuhle_xesibe_cv.pdf</a> <span class="hint">(drop your latest CV next to index.html as resume.pdf)</span>`);
+  },
+  banner(){ out(banner,"ascii"); },
+  clear(){ term.innerHTML=""; return true; },
+  sudo(arg){
+    out(`<span class="err">okuhle is not in the sudoers file. This incident will be reported.</span>`);
+    out(`<span class="hint">(nice try though)</span>`);
+  },
+  echo(arg){ out(esc(arg||"")); },
+};
+const ALIASES={ls:"projects",cat:"open",ll:"projects","--help":"help","-h":"help",about:"whoami",info:"whoami",repo:"projects",cv:"resume"};
+
+// ---- REPL ----
+let history=JSON.parse(localStorage.getItem("hist")||"[]"), hi=history.length;
+
+function runLine(raw){
+  const text=raw.trim();
+  // echo the entered command as a frozen prompt line
+  out(`${ps1()} <span class="prompt">${esc(raw)}</span>`);
+  if(!text) return;
+  history.push(text); hi=history.length;
+  localStorage.setItem("hist",JSON.stringify(history.slice(-50)));
+  let [name,...rest]=text.split(/\s+/);
+  const arg=rest.join(" ");
+  name=name.toLowerCase();
+  if(ALIASES[name]) name=ALIASES[name];
+  const fn=COMMANDS[name];
+  if(fn){ fn(arg); }
+  else{
+    out(`<span class="err">command not found: ${esc(name)}</span>`);
+    const guess=Object.keys(COMMANDS).find(c=>c.startsWith(name[0]));
+    out(`type <span class="accent">help</span> to see what I respond to.`,"dim");
+  }
+}
+
+function newInputLine(){
+  const wrap=document.createElement("div");
+  wrap.id="inputline";
+  wrap.innerHTML=`<span id="ps1">${ps1()}</span>`+
+    `<input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>`+
+    `<span id="caret"></span>`;
+  term.appendChild(wrap);
+  const input=wrap.querySelector("#cmd");
+  const caret=wrap.querySelector("#caret");
+  // keep caret glued to text width
+  const sync=()=>{
+    const m=document.createElement("span");
+    m.style.cssText="position:absolute;visibility:hidden;white-space:pre;font:inherit";
+    m.textContent=input.value; document.body.appendChild(m);
+    caret.style.marginLeft=Math.min(m.offsetWidth,input.offsetWidth-12)+"px";
+    m.remove();
+  };
+  input.addEventListener("input",sync);
+  input.addEventListener("keydown",e=>{
+    if(e.key==="Enter"){
+      const v=input.value;
+      input.disabled=true; caret.remove();
+      // freeze: remove this input line, print result block
+      wrap.remove();
+      const cleared=processEnter(v);
+      newInputLine();
+    } else if(e.key==="ArrowUp"){
+      e.preventDefault();
+      if(hi>0){ hi--; input.value=history[hi]||""; sync(); }
+    } else if(e.key==="ArrowDown"){
+      e.preventDefault();
+      if(hi<history.length){ hi++; input.value=history[hi]||""; sync(); }
+    } else if(e.key==="Tab"){
+      e.preventDefault();
+      const cur=input.value.toLowerCase();
+      const pool=Object.keys(COMMANDS).concat(Object.keys(ALIASES));
+      const hit=pool.find(c=>c.startsWith(cur)&&cur);
+      if(hit){ input.value=hit; sync(); }
+    } else if((e.ctrlKey||e.metaKey)&&e.key==="l"){
+      e.preventDefault(); term.innerHTML=""; newInputLine();
+    } else if(e.ctrlKey&&e.key==="c"){
+      out(`${ps1()} ${esc(input.value)}^C`); input.value=""; sync();
+    }
+  });
+  scrollDown(); input.focus();
+}
+
+function processEnter(v){
+  const cleared=runLine(v);
+  return cleared;
+}
+
+function scrollDown(){ term.scrollTop=term.scrollHeight; }
+
+// click anywhere focuses the prompt
+document.addEventListener("click",()=>{ const i=$("#cmd"); if(i) i.focus(); });
+
+// ---- boot sequence ----
+const boot=[
+  ["<span class='dim'>Booting xesibe-os 0.4.2 (kernel 6.0.10-arch1) ...</span>",80],
+  ["<span class='dim'>[ <span class='accent'>OK</span> ] mounted /home/okuhle</span>",60],
+  ["<span class='dim'>[ <span class='accent'>OK</span> ] started ptrace daemon</span>",60],
+  ["<span class='dim'>[ <span class='accent'>OK</span> ] loaded JIT pages (rwx)</span>",60],
+  ["<span class='dim'>[ <span class='accent'>OK</span> ] reached target <span class='accent'>hireable</span></span>",120],
+];
+let bi=0;
+function runBoot(){
+  if(bi<boot.length){ const [h,d]=boot[bi++]; out(h); scrollDown(); setTimeout(runBoot,d); return; }
+  blank();
+  out(banner,"ascii");
+  blank();
+  out(`Welcome. This is an interactive shell — type <span class="accent bold">help</span> and hit enter.`);
+  out(`<span class="hint">recruiters: try</span> <span class="accent">whoami</span> <span class="hint">then</span> <span class="accent">projects</span>`);
+  blank();
+  newInputLine();
+}
+runBoot();
+</script>
+</body>
+</html>
