@@ -91,20 +91,24 @@ const ps1 = () =>
   `<span class="prompt-path">${PATH}</span>`+
   `<span class="dim">$</span>`;
 
+const GH="https://github.com/h3llGhxst";
 const PROJECTS = [
-  {cmd:"debugger", name:"Linux Debugger", lang:"Rust",
-   desc:"ptrace-based debugger. INT3 software breakpoints, ELF symbol resolution, ASLR-aware address translation, stack unwinding.",
+  {cmd:"rukia", name:"Container Runtime", lang:"Rust", repo:"rukia",
+   desc:"A minimal Docker built from scratch. Linux namespaces (PID, mount, network, UTS) via clone(), chroot isolation, PTY-backed interactive shells, and veth-pair networking with NAT masquerade.",
+   tags:["namespaces","clone()","veth","chroot"]},
+  {cmd:"debugger", name:"Linux Debugger", lang:"Rust", repo:"debugger",
+   desc:"ptrace-based debugger. INT3 software breakpoints (by address or symbol), single-stepping, register inspection, ELF symbol resolution, ASLR-aware address translation, and rbp-chain stack walking.",
    tags:["ptrace","ELF","x86-64","ASLR"]},
-  {cmd:"jit", name:"JIT Compiler", lang:"C → Rust",
-   desc:"Recursive-descent parser → AST → x86-64 machine code emitted into mmap'd executable pages. Variables + control flow WIP.",
-   tags:["codegen","mmap","parser","AST"]},
-  {cmd:"allocator", name:"Memory Allocator", lang:"x86 asm",
-   desc:"malloc/free implemented from scratch in pure assembly. No CRT, raw brk/mmap syscalls, free-list management.",
+  {cmd:"jit", name:"JIT Compiler", lang:"C → Rust", repo:"JUST-IN-TIME-COMPILER",
+   desc:"Recursive-descent parser → AST → x86-64 machine code emitted into mmap'd executable pages. Variables, if/else + while via backpatching, user-defined functions with a custom calling convention, globals, and recursion.",
+   tags:["codegen","mmap","parser","backpatching"]},
+  {cmd:"allocator", name:"Memory Allocator", lang:"x86 asm", repo:"memory_allocator",
+   desc:"malloc/free implemented from scratch in pure x86 assembly. No CRT, no libc, raw syscalls — no safety net.",
    tags:["syscalls","no-libc","heap"]},
-  {cmd:"nettools", name:"Networking Tools", lang:"Go",
-   desc:"Packet sniffer, SYN port scanner, and a concurrent TCP chat server built on goroutines + channels.",
+  {cmd:"nettools", name:"Networking Tools", lang:"Go", repo:"Networks",
+   desc:"A packet sniffer decoding live interface traffic, a SYN-based TCP port scanner, and a concurrent TCP chat server built on goroutines + channels.",
    tags:["raw-sockets","goroutines","TCP/IP"]},
-  {cmd:"devtracker", name:"DevTracker", lang:"Go",
+  {cmd:"devtracker", name:"DevTracker", lang:"Go", repo:"devTracker",
    desc:"CLI session tracker with a streak + XP system and JSON-backed storage. Gamified the grind.",
    tags:["CLI","JSON","gamification"]},
 ];
@@ -154,7 +158,7 @@ const COMMANDS = {
     out(`<span class="hint">tip: use ↑/↓ for history, Tab to autocomplete</span>`);
   },
   whoami(){
-    out(`<span class="bold">Okuhle Xesibe</span> <span class="dim">// jobby // roketrakunn</span>`);
+    out(`<span class="bold">Okuhle Xesibe</span> <span class="dim">// jobby // h3llGhxst</span>`);
     out(`20 y/o · 2nd-year <span class="accent">CS + Applied Statistics</span> @ University of Cape Town`);
     blank();
     out(`I build things close to the metal — debuggers, compilers, allocators.`);
@@ -184,6 +188,7 @@ const COMMANDS = {
     out(p.desc);
     blank();
     out(p.tags.map(t=>`<span class="muted">#${t}</span>`).join("  "));
+    out(`<span class="dim">repo:</span> <a class="link" href="${GH}/${p.repo}" target="_blank">${GH.replace('https://','')}/${p.repo}</a>`);
   },
   skills(){
     out(`<span class="bold">stack</span>`);
@@ -210,7 +215,7 @@ const COMMANDS = {
     out(`<span class="bold">reach me</span>`);
     out(`<table class="kv">`+
       `<tr><td class="dim">email</td><td><a class="link" href="mailto:okuhlexesibe0@gmail.com">okuhlexesibe0@gmail.com</a></td></tr>`+
-      `<tr><td class="dim">github</td><td><a class="link" href="https://github.com/roketrakunn" target="_blank">github.com/roketrakunn</a></td></tr>`+
+      `<tr><td class="dim">github</td><td><a class="link" href="https://github.com/h3llGhxst" target="_blank">github.com/h3llGhxst</a></td></tr>`+
       `</table>`);
   },
   resume(){
